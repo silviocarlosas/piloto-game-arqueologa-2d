@@ -1,0 +1,101 @@
+/* Reset básico para remover margens padrão do navegador */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: #16131c;
+  color: #f4ece1;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  /* Melhora a resposta do toque no Android */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.game-wrapper {
+  width: 100%;
+  max-width: 980px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+#gameCanvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  display: block;
+  border-radius: 10px;
+  border: 2px solid #4a3f35;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  background-color: #2b2133;
+}
+
+.controls-hint {
+  font-size: 0.9rem;
+  color: #c9b9a6;
+  text-align: center;
+}
+
+/* Controles por toque (Android e telas pequenas) */
+.touch-controls {
+  width: 100%;
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 8px;
+}
+
+.touch-group {
+  display: flex;
+  gap: 12px;
+}
+
+.touch-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid rgba(244, 236, 225, 0.35);
+  background: rgba(45, 34, 48, 0.85);
+  color: #f4ece1;
+  font-size: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.touch-btn:active,
+.touch-btn.is-active {
+  background: rgba(214, 152, 72, 0.85);
+  border-color: #f7d59c;
+  color: #1c1512;
+  transform: scale(0.95);
+}
+
+.touch-btn-jump {
+  width: 72px;
+  height: 72px;
+}
+
+/* Mostra controles por toque em dispositivos com tela sensível ou janelas estreitas */
+@media (hover: none) and (pointer: coarse), (max-width: 768px) {
+  .touch-controls {
+    display: flex;
+  }
+
+  .controls-hint {
+    display: none;
+  }
+}

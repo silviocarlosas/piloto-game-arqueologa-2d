@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <!-- Evita zoom acidental em celulares Android ao tocar rapidamente nos botões -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Piloto Arqueóloga 2D</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-wrapper">
+    <canvas id="gameCanvas" width="960" height="540" aria-label="Área do jogo Piloto Arqueóloga 2D"></canvas>
+
+    <!-- Controles por toque (visíveis principalmente em Android / telas menores) -->
+    <div class="touch-controls" aria-label="Controles por toque">
+      <div class="touch-group">
+        <button id="btnLeft" class="touch-btn" type="button" aria-label="Mover para a esquerda">◀</button>
+        <button id="btnRight" class="touch-btn" type="button" aria-label="Mover para a direita">▶</button>
+      </div>
+      <div class="touch-group">
+        <button id="btnJump" class="touch-btn touch-btn-jump" type="button" aria-label="Pular">▲</button>
+      </div>
+    </div>
+
+    <p class="controls-hint">
+      PC: <strong>A / D</strong> ou <strong>Setas</strong> para mover • <strong>W / ↑ / Espaço</strong> para pular
+    </p>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
