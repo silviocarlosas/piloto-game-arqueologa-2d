@@ -1,0 +1,19 @@
+# Arquivos temporários e de sistema do Windows
+Thumbs.db
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+*.tmp
+*.temp
+
+# Configurações pessoais do VS Code
+.vscode/*
+!.vscode/extensions.json
+.history/
+*.code-workspace
+
+# Logs e depuração
+*.log
+npm-debug.log*
