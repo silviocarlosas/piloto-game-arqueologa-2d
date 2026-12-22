@@ -37,6 +37,128 @@ const platforms = [
   { x: 700, y: 230, width: 170, height: 22, type: "stone" }
 ];
 
+// 4.1 Relíquia interativa no topo da plataforma mais alta
+const relic = {
+  x: 785,
+  y: 185,
+  radius: 13,
+  examined: false
+};
+
+// 4.2 Estado do sistema narrativo (dados carregados de ../roteiro_secreto.json)
+const dialogueBox = document.getElementById("dialogueBox");
+const dialogueAuthor = document.getElementById("dialogueAuthor");
+const dialogueText = document.getElementById("dialogueText");
+const btnNextDialogue = document.getElementById("btnNextDialogue");
+const btnAction = document.getElementById("btnAction");
+
+let storyData = null;
+let dialogueQueue = [];
+let dialogueIndex = 0;
+let isDialogueOpen = false;
+let elapsedTime = 0;
+
+function isNearRelic() {
+  const px = player.x + player.width / 2;
+  const py = player.y + player.height / 2;
+  const dx = px - relic.x;
+  const dy = py - relic.y;
+  return Math.hypot(dx, dy) < 70;
+}
+
+function showCurrentLine() {
+  const line = dialogueQueue[dialogueIndex];
+  if (!line) {
+    closeDialogue();
+    return;
+  }
+  dialogueAuthor.textContent = line.autor || "Narrador";
+  dialogueText.textContent = line.texto || "";
+  btnNextDialogue.textContent =
+    dialogueIndex < dialogueQueue.length - 1 ? "Continuar ▶" : "Fechar ✕";
+}
+
+function startDialogue(lines) {
+  if (!Array.isArray(lines) || lines.length === 0) return;
+  dialogueQueue = lines;
+  dialogueIndex = 0;
+  isDialogueOpen = true;
+  // Solta os controles de movimento enquanto lê
+  input.left = false;
+  input.right = false;
+  input.jump = false;
+  dialogueBox.classList.remove("hidden");
+  showCurrentLine();
+}
+
+function advanceDialogue() {
+  if (!isDialogueOpen) return;
+  dialogueIndex += 1;
+  if (dialogueIndex >= dialogueQueue.length) {
+    closeDialogue();
+  } else {
+    showCurrentLine();
+  }
+}
+
+function closeDialogue() {
+  isDialogueOpen = false;
+  dialogueQueue = [];
+  dialogueIndex = 0;
+  dialogueBox.classList.add("hidden");
+}
+
+function triggerAction() {
+  if (isDialogueOpen) {
+    advanceDialogue();
+    return;
+  }
+
+  if (isNearRelic()) {
+    if (storyData && storyData.reliquia_01 && storyData.reliquia_01.dialogos) {
+      relic.examined = true;
+      startDialogue(storyData.reliquia_01.dialogos);
+    } else {
+      startDialogue([
+        {
+          autor: "Sistema",
+          texto: "Roteiro secreto não carregado. Abra o jogo via servidor local (ex.: Live Server ou GitHub Pages)."
+        }
+      ]);
+    }
+  }
+}
+
+async function loadStory() {
+  try {
+    const response = await fetch("../roteiro_secreto.json");
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    storyData = await response.json();
+    if (Array.isArray(storyData.intro) && storyData.intro.length > 0) {
+      startDialogue(storyData.intro);
+    }
+  } catch (error) {
+    // Em file://, navegadores bloqueiam fetch() por segurança (CORS).
+    console.warn("Não foi possível carregar roteiro_secreto.json:", error);
+    startDialogue([
+      {
+        autor: "Aviso",
+        texto: "Para carregar a narrativa de roteiro_secreto.json, abra o jogo usando um servidor local (Live Server, python -m http.server) ou pelo GitHub Pages."
+      }
+    ]);
+  }
+}
+
+btnNextDialogue.addEventListener("click", advanceDialogue);
+if (btnAction) {
+  btnAction.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    triggerAction();
+  });
+}
+
 // 5. Estado dos controles (funciona igual para teclado e toque)
 const input = {
   left: false,
@@ -56,6 +178,21 @@ window.addEventListener("keydown", (event) => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
     event.preventDefault();
   }
+
+  // Interação com a relíquia ou avanço de diálogo
+  if (event.code === "KeyE" || event.code === "Enter") {
+    event.preventDefault();
+    if (!event.repeat) triggerAction();
+    return;
+  }
+
+  // Enquanto o diálogo estiver aberto, Espaço apenas avança a fala
+  if (isDialogueOpen && event.code === "Space") {
+    if (!event.repeat) advanceDialogue();
+    return;
+  }
+
+  if (isDialogueOpen) return;
   setKeyState(event.code, true);
 });
 
@@ -95,6 +232,11 @@ bindTouchButton("btnJump", "jump");
 // Atualização da Física (update)
 // ==========================================================
 function update(dt) {
+  elapsedTime += dt;
+
+  // Mantém a personagem parada enquanto uma fala está na tela
+  if (isDialogueOpen) return;
+
   // Movimento horizontal
   if (input.left && !input.right) {
     player.vx = -MOVE_SPEED;
@@ -213,15 +355,58 @@ function drawPlayer() {
   ctx.fillRect(eyeX, player.y + 9, 3, 3);
 }
 
+function drawRelic() {
+  const bob = Math.sin(elapsedTime * 3) * 4;
+  const rx = relic.x;
+  const ry = relic.y + bob;
+
+  // Halo suave ao redor da relíquia
+  const glow = ctx.createRadialGradient(rx, ry, 2, rx, ry, 30);
+  glow.addColorStop(0, "rgba(255, 224, 140, 0.7)");
+  glow.addColorStop(1, "rgba(255, 224, 140, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(rx, ry, 30, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Disco antigo de bronze/ouro
+  ctx.fillStyle = relic.examined ? "#b89f6d" : "#f0b94f";
+  ctx.beginPath();
+  ctx.arc(rx, ry, relic.radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#5c3d1e";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(rx, ry, relic.radius - 4, 0, Math.PI * 1.5);
+  ctx.stroke();
+
+  // Aviso discreto quando a arqueóloga chega perto
+  if (isNearRelic() && !isDialogueOpen) {
+    ctx.fillStyle = "rgba(22, 16, 26, 0.85)";
+    ctx.fillRect(rx - 62, ry - 48, 124, 24);
+    ctx.strokeStyle = "#d99b52";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(rx - 62, ry - 48, 124, 24);
+
+    ctx.fillStyle = "#f7d59c";
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("E / ✦  Examinar", rx, ry - 32);
+    ctx.textAlign = "left";
+  }
+}
+
 function render() {
   drawBackground();
   drawPlatforms();
+  drawRelic();
   drawPlayer();
 
   // Rótulo discreto no canto indicando o estado do protótipo
   ctx.fillStyle = "rgba(244, 236, 225, 0.85)";
   ctx.font = "14px system-ui, sans-serif";
-  ctx.fillText("Protótipo 0.1 — Canvas 2D", 16, 26);
+  ctx.fillText("Protótipo 0.2 — Narrativa & Relíquia", 16, 26);
 }
 
 // ==========================================================
@@ -243,7 +428,8 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
-// Inicia o loop
+// Inicia o carregamento do roteiro e o loop do jogo
+loadStory();
 requestAnimationFrame((timestamp) => {
   lastTime = timestamp;
   gameLoop(timestamp);

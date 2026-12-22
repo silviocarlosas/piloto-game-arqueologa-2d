@@ -9,7 +9,18 @@
 </head>
 <body>
   <main class="game-wrapper">
-    <canvas id="gameCanvas" width="960" height="540" aria-label="Área do jogo Piloto Arqueóloga 2D"></canvas>
+    <div class="stage">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="Área do jogo Piloto Arqueóloga 2D"></canvas>
+
+      <!-- Caixa de diálogo em HTML/CSS para texto nítido no PC e Android -->
+      <div id="dialogueBox" class="dialogue-box hidden" role="dialog" aria-live="polite">
+        <div class="dialogue-header">
+          <span id="dialogueAuthor" class="dialogue-author"></span>
+          <button id="btnNextDialogue" class="dialogue-next" type="button">Continuar ▶</button>
+        </div>
+        <p id="dialogueText" class="dialogue-text"></p>
+      </div>
+    </div>
 
     <!-- Controles por toque (visíveis principalmente em Android / telas menores) -->
     <div class="touch-controls" aria-label="Controles por toque">
@@ -18,12 +29,13 @@
         <button id="btnRight" class="touch-btn" type="button" aria-label="Mover para a direita">▶</button>
       </div>
       <div class="touch-group">
+        <button id="btnAction" class="touch-btn touch-btn-action" type="button" aria-label="Examinar relíquia ou avançar diálogo">✦</button>
         <button id="btnJump" class="touch-btn touch-btn-jump" type="button" aria-label="Pular">▲</button>
       </div>
     </div>
 
     <p class="controls-hint">
-      PC: <strong>A / D</strong> ou <strong>Setas</strong> para mover • <strong>W / ↑ / Espaço</strong> para pular
+      PC: <strong>A / D</strong> ou <strong>Setas</strong> para mover • <strong>W / ↑ / Espaço</strong> para pular • <strong>E / Enter</strong> para examinar
     </p>
   </main>
 

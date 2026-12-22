@@ -30,6 +30,11 @@ body {
   gap: 10px;
 }
 
+.stage {
+  position: relative;
+  width: 100%;
+}
+
 #gameCanvas {
   width: 100%;
   height: auto;
@@ -82,6 +87,69 @@ body {
   border-color: #f7d59c;
   color: #1c1512;
   transform: scale(0.95);
+}
+
+/* Caixa de diálogo narrativa (HTML sobreposto ao Canvas) */
+.dialogue-box {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  background: rgba(22, 16, 26, 0.92);
+  border: 2px solid #d99b52;
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  z-index: 10;
+}
+
+.dialogue-box.hidden {
+  display: none;
+}
+
+.dialogue-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.dialogue-author {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f7c77c;
+}
+
+.dialogue-text {
+  font-size: 0.98rem;
+  line-height: 1.4;
+  color: #f4ece1;
+}
+
+.dialogue-next {
+  background: #d99b52;
+  color: #1c1512;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dialogue-next:active {
+  transform: scale(0.96);
+}
+
+.touch-btn-action {
+  width: 60px;
+  height: 60px;
+  border-color: rgba(247, 199, 124, 0.7);
+  color: #f7c77c;
 }
 
 .touch-btn-jump {
