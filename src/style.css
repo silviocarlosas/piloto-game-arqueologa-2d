@@ -35,6 +35,29 @@ body {
   width: 100%;
 }
 
+.mute-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(247, 199, 124, 0.55);
+  background: rgba(22, 16, 26, 0.72);
+  color: #f4ece1;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 8;
+  touch-action: manipulation;
+}
+
+.mute-btn:active {
+  transform: scale(0.94);
+}
+
 #gameCanvas {
   width: 100%;
   height: auto;

@@ -17,7 +17,7 @@ const GRAVITY = 1500;     // pixels por segundo²
 const MOVE_SPEED = 280;   // velocidade horizontal (px/s)
 const JUMP_FORCE = -620;  // impulso negativo porque o eixo Y cresce para baixo
 
-// 3. Estado da personagem (por enquanto representada por um bloco simples)
+// 3. Estado da personagem (com campos extras para animação visual)
 const player = {
   x: 120,
   y: 360,
@@ -26,8 +26,74 @@ const player = {
   vx: 0,
   vy: 0,
   grounded: false,
-  facing: 1 // 1 = direita, -1 = esquerda
+  facing: 1, // 1 = direita, -1 = esquerda
+  walkCycle: 0,
+  stepTimer: 0,
+  squashX: 1,
+  squashY: 1
 };
+
+// 3.1 Partículas e poeira atmosférica (efeitos visuais leves)
+const particles = [];
+const dustMotes = Array.from({ length: 22 }, (_, i) => ({
+  x: (i * 47) % WORLD_WIDTH,
+  y: 40 + ((i * 83) % (WORLD_HEIGHT - 120)),
+  radius: 1 + (i % 3) * 0.7,
+  speedX: 6 + (i % 4) * 3,
+  phase: i * 0.9
+}));
+
+function spawnDustBurst(x, y, count = 6, color = "rgba(214, 184, 148, 0.85)") {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.PI + (Math.random() - 0.5) * Math.PI;
+    const speed = 35 + Math.random() * 75;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed * 0.6 - 18,
+      size: 2.5 + Math.random() * 3,
+      life: 0.35 + Math.random() * 0.25,
+      maxLife: 0.6,
+      color
+    });
+  }
+}
+
+function spawnRelicBurst(x, y, count = 18) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
+    const speed = 45 + Math.random() * 95;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 20,
+      size: 2.5 + Math.random() * 3,
+      life: 0.6 + Math.random() * 0.35,
+      maxLife: 0.95,
+      color: i % 2 === 0 ? "#ffe38f" : "#f0b94f"
+    });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 120 * dt;
+    p.life -= dt;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+    }
+  }
+
+  for (const m of dustMotes) {
+    m.x += m.speedX * dt;
+    if (m.x > WORLD_WIDTH + 10) m.x = -10;
+  }
+}
 
 // 4. Plataformas provisórias da cena inicial (chão + degraus de ruína)
 const platforms = [
@@ -51,6 +117,17 @@ const dialogueAuthor = document.getElementById("dialogueAuthor");
 const dialogueText = document.getElementById("dialogueText");
 const btnNextDialogue = document.getElementById("btnNextDialogue");
 const btnAction = document.getElementById("btnAction");
+const btnMute = document.getElementById("btnMute");
+
+if (btnMute && typeof GameAudio !== "undefined") {
+  btnMute.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    GameAudio.unlock();
+    const isMuted = GameAudio.toggleMute();
+    btnMute.textContent = isMuted ? "🔇" : "🔊";
+    btnMute.setAttribute("aria-label", isMuted ? "Ativar som" : "Silenciar som");
+  });
+}
 
 let storyData = null;
 let dialogueQueue = [];
@@ -93,6 +170,7 @@ function startDialogue(lines) {
 
 function advanceDialogue() {
   if (!isDialogueOpen) return;
+  if (typeof GameAudio !== "undefined") GameAudio.playDialogueBlip();
   dialogueIndex += 1;
   if (dialogueIndex >= dialogueQueue.length) {
     closeDialogue();
@@ -117,6 +195,8 @@ function triggerAction() {
   if (isNearRelic()) {
     if (storyData && storyData.reliquia_01 && storyData.reliquia_01.dialogos) {
       relic.examined = true;
+      spawnRelicBurst(relic.x, relic.y, 18);
+      if (typeof GameAudio !== "undefined") GameAudio.playRelic();
       startDialogue(storyData.reliquia_01.dialogos);
     } else {
       startDialogue([
@@ -174,6 +254,7 @@ function setKeyState(code, isPressed) {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (typeof GameAudio !== "undefined") GameAudio.unlock();
   // Evita que as setas ou Espaço façam a página rolar
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
     event.preventDefault();
@@ -208,6 +289,7 @@ function bindTouchButton(elementId, inputKey) {
 
   const activate = (event) => {
     event.preventDefault();
+    if (typeof GameAudio !== "undefined") GameAudio.unlock();
     input[inputKey] = true;
     button.classList.add("is-active");
   };
@@ -233,6 +315,11 @@ bindTouchButton("btnJump", "jump");
 // ==========================================================
 function update(dt) {
   elapsedTime += dt;
+  updateParticles(dt);
+
+  // Suaviza o efeito de achatamento/esticamento (squash & stretch)
+  player.squashX += (1 - player.squashX) * Math.min(dt * 12, 1);
+  player.squashY += (1 - player.squashY) * Math.min(dt * 12, 1);
 
   // Mantém a personagem parada enquanto uma fala está na tela
   if (isDialogueOpen) return;
@@ -248,10 +335,27 @@ function update(dt) {
     player.vx = 0;
   }
 
+  // Animação de caminhada e som suave de passos
+  if (player.grounded && Math.abs(player.vx) > 10) {
+    player.walkCycle += dt * 11;
+    player.stepTimer -= dt;
+    if (player.stepTimer <= 0) {
+      if (typeof GameAudio !== "undefined") GameAudio.playStep();
+      player.stepTimer = 0.28;
+    }
+  } else {
+    player.walkCycle = 0;
+    player.stepTimer = 0.08;
+  }
+
   // Pulo (apenas quando está apoiada no chão/plataforma)
   if (input.jump && player.grounded) {
     player.vy = JUMP_FORCE;
     player.grounded = false;
+    player.squashX = 0.84;
+    player.squashY = 1.18;
+    spawnDustBurst(player.x + player.width / 2, player.y + player.height, 7);
+    if (typeof GameAudio !== "undefined") GameAudio.playJump();
   }
 
   // Aplica gravidade
@@ -264,7 +368,9 @@ function update(dt) {
     player.x = WORLD_WIDTH - player.width;
   }
 
-  // Guarda a posição inferior anterior para detectar aterrissagem de cima para baixo
+  // Guarda estado anterior para detectar aterrissagem de cima para baixo
+  const wasGrounded = player.grounded;
+  const previousVy = player.vy;
   const previousBottom = player.y + player.height;
 
   // Move na vertical
@@ -286,6 +392,12 @@ function update(dt) {
       player.y = plat.y - player.height;
       player.vy = 0;
       player.grounded = true;
+      if (!wasGrounded && previousVy > 180) {
+        player.squashX = 1.18;
+        player.squashY = 0.84;
+        spawnDustBurst(player.x + player.width / 2, plat.y, 8);
+        if (typeof GameAudio !== "undefined") GameAudio.playLand();
+      }
       break;
     }
   }
@@ -295,13 +407,25 @@ function update(dt) {
 // Desenho da Cena (render)
 // ==========================================================
 function drawBackground() {
-  // Gradiente simples simulando entardecer sobre ruínas
+  // Gradiente simulando entardecer sobre ruínas
   const sky = ctx.createLinearGradient(0, 0, 0, WORLD_HEIGHT);
   sky.addColorStop(0, "#241b33");
   sky.addColorStop(0.55, "#5c3b47");
   sky.addColorStop(1, "#c87d55");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+  // Sol baixo suave ao fundo
+  const sunX = 760;
+  const sunY = 175;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 16, sunX, sunY, 140);
+  sunGlow.addColorStop(0, "rgba(255, 224, 150, 0.8)");
+  sunGlow.addColorStop(0.4, "rgba(235, 145, 92, 0.35)");
+  sunGlow.addColorStop(1, "rgba(235, 145, 92, 0)");
+  ctx.fillStyle = sunGlow;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 140, 0, Math.PI * 2);
+  ctx.fill();
 
   // Silhueta suave de colinas/ruínas ao fundo
   ctx.fillStyle = "rgba(28, 20, 32, 0.45)";
@@ -317,6 +441,23 @@ function drawBackground() {
   ctx.lineTo(0, WORLD_HEIGHT);
   ctx.closePath();
   ctx.fill();
+
+  // Coluna antiga quebrada ao fundo (dá clima de sítio arqueológico)
+  ctx.fillStyle = "rgba(32, 22, 34, 0.55)";
+  ctx.fillRect(110, 370, 22, 100);
+  ctx.fillRect(104, 364, 34, 8);
+  ctx.fillRect(150, 405, 20, 65);
+  ctx.fillRect(580, 390, 24, 80);
+
+  // Poeira dourada flutuando lentamente no ar
+  for (const m of dustMotes) {
+    const alpha = 0.25 + 0.25 * Math.sin(elapsedTime * 1.6 + m.phase);
+    const driftY = Math.sin(elapsedTime * 0.9 + m.phase) * 6;
+    ctx.fillStyle = `rgba(255, 232, 178, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y + driftY, m.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawPlatforms() {
@@ -326,33 +467,155 @@ function drawPlatforms() {
       ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
       ctx.fillStyle = "#6e5540";
       ctx.fillRect(plat.x, plat.y, plat.width, 8);
+      // Pequenos blocos e linhas de pedra no chão
+      ctx.strokeStyle = "rgba(25, 18, 14, 0.38)";
+      ctx.lineWidth = 2;
+      for (let bx = 0; bx < plat.width; bx += 64) {
+        ctx.beginPath();
+        ctx.moveTo(bx, plat.y + 8);
+        ctx.lineTo(bx, plat.y + plat.height);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(130, 140, 82, 0.35)";
+      for (let mx = 22; mx < plat.width; mx += 110) {
+        ctx.fillRect(mx, plat.y, 26, 4);
+      }
     } else {
+      // Sombra sutil sob a plataforma suspensa
+      ctx.fillStyle = "rgba(12, 8, 16, 0.28)";
+      ctx.fillRect(plat.x + 4, plat.y + plat.height, plat.width - 8, 6);
+
       ctx.fillStyle = "#5c4d41";
       ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
       ctx.fillStyle = "#917a63";
       ctx.fillRect(plat.x, plat.y, plat.width, 5);
+      // Junções de pedra talhada
+      ctx.strokeStyle = "rgba(32, 24, 20, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(plat.x + plat.width * 0.36, plat.y + 5);
+      ctx.lineTo(plat.x + plat.width * 0.36, plat.y + plat.height);
+      ctx.moveTo(plat.x + plat.width * 0.7, plat.y + 5);
+      ctx.lineTo(plat.x + plat.width * 0.7, plat.y + plat.height);
+      ctx.stroke();
     }
   }
 }
 
+function drawParticles() {
+  for (const p of particles) {
+    const alpha = Math.max(p.life / p.maxLife, 0);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * alpha + 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawPlayer() {
-  // Corpo provisório da arqueóloga
+  const isMoving = player.grounded && Math.abs(player.vx) > 10;
+  const swing = isMoving ? Math.sin(player.walkCycle) * 5 : 0;
+  const armSwing = isMoving ? Math.sin(player.walkCycle) * 4 : 0;
+  const bobY = isMoving ? Math.abs(Math.sin(player.walkCycle)) * -2 : 0;
+  const scarfWave = Math.sin(elapsedTime * 7) * 2.5;
+
+  // Sombra de contato no chão quando próxima
+  if (player.grounded) {
+    ctx.fillStyle = "rgba(18, 12, 18, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(player.x + player.width / 2, player.y + player.height, 16, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.save();
+  // Origem nos pés para aplicar direção (facing) e squash & stretch corretamente
+  ctx.translate(player.x + player.width / 2, player.y + player.height);
+  ctx.scale(player.facing * player.squashX, player.squashY);
+  ctx.translate(0, bobY);
+
+  // Mochila de exploração (nas costas)
+  ctx.fillStyle = "#5c3b24";
+  ctx.fillRect(-15, -36, 9, 18);
+  ctx.fillStyle = "#3f2717";
+  ctx.fillRect(-15, -32, 9, 3);
+
+  // Ponta do lenço voando para trás
+  ctx.fillStyle = "#c44d3c";
+  ctx.beginPath();
+  ctx.moveTo(-6, -37);
+  ctx.lineTo(-18 - (isMoving ? 4 : 0), -34 + scarfWave);
+  ctx.lineTo(-16, -29 + scarfWave * 0.7);
+  ctx.lineTo(-5, -33);
+  ctx.closePath();
+  ctx.fill();
+
+  // Perna e bota de trás
+  ctx.fillStyle = "#4d433b";
+  ctx.fillRect(-6 - swing, -18, 6, 12);
+  ctx.fillStyle = "#382419";
+  ctx.fillRect(-6 - swing, -6, 8, 6);
+
+  // Braço de trás
+  ctx.fillStyle = "#b87f3c";
+  ctx.fillRect(2 - armSwing, -34, 5, 13);
+
+  // Perna e bota da frente
+  ctx.fillStyle = "#66584d";
+  ctx.fillRect(1 + swing, -18, 6, 12);
+  ctx.fillStyle = "#472e20";
+  ctx.fillRect(1 + swing, -6, 8, 6);
+
+  // Jaqueta / tronco
   ctx.fillStyle = "#d99b52";
-  ctx.fillRect(player.x, player.y + 16, player.width, player.height - 16);
+  ctx.fillRect(-8, -36, 16, 20);
+  // Alça da bolsa cruzada e cinto
+  ctx.strokeStyle = "#4f3220";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-7, -36);
+  ctx.lineTo(7, -20);
+  ctx.stroke();
+  ctx.fillStyle = "#4f3220";
+  ctx.fillRect(-8, -20, 16, 4);
+  ctx.fillStyle = "#f0c15a";
+  ctx.fillRect(1, -20, 4, 4);
+
+  // Lenço no pescoço
+  ctx.fillStyle = "#d65a47";
+  ctx.fillRect(-8, -38, 16, 5);
+
+  // Braço da frente
+  ctx.fillStyle = "#e3ab64";
+  ctx.fillRect(-3 + armSwing, -34, 5, 13);
+  ctx.fillStyle = "#f2cfb1";
+  ctx.fillRect(-3 + armSwing, -21, 5, 4);
+
+  // Rabo de cavalo / cabelo
+  ctx.fillStyle = "#362018";
+  ctx.beginPath();
+  ctx.arc(-9, -46, 5, 0, Math.PI * 2);
+  ctx.fill();
 
   // Cabeça
   ctx.fillStyle = "#f2cfb1";
-  ctx.fillRect(player.x + 8, player.y + 4, 20, 14);
+  ctx.fillRect(-7, -51, 16, 13);
+  ctx.fillStyle = "#362018";
+  ctx.fillRect(-8, -51, 5, 9);
 
-  // Chapéu de exploração simples
-  ctx.fillStyle = "#4d3525";
-  ctx.fillRect(player.x + 2, player.y, 32, 6);
-  ctx.fillRect(player.x + 8, player.y - 6, 20, 7);
-
-  // Olho indicando a direção para onde ela está olhando
+  // Olho voltado para a frente
   ctx.fillStyle = "#1d1410";
-  const eyeX = player.facing === 1 ? player.x + 22 : player.x + 11;
-  ctx.fillRect(eyeX, player.y + 9, 3, 3);
+  ctx.fillRect(4, -46, 3, 3);
+
+  // Chapéu de arqueóloga com faixa
+  ctx.fillStyle = "#543825";
+  ctx.fillRect(-13, -53, 27, 4);
+  ctx.fillRect(-7, -60, 16, 8);
+  ctx.fillStyle = "#c98e46";
+  ctx.fillRect(-7, -55, 16, 2);
+
+  ctx.restore();
 }
 
 function drawRelic() {
@@ -401,12 +664,13 @@ function render() {
   drawBackground();
   drawPlatforms();
   drawRelic();
+  drawParticles();
   drawPlayer();
 
   // Rótulo discreto no canto indicando o estado do protótipo
   ctx.fillStyle = "rgba(244, 236, 225, 0.85)";
   ctx.font = "14px system-ui, sans-serif";
-  ctx.fillText("Protótipo 0.2 — Narrativa & Relíquia", 16, 26);
+  ctx.fillText("Protótipo 0.3 — Sprites, Sons & Efeitos", 16, 26);
 }
 
 // ==========================================================
