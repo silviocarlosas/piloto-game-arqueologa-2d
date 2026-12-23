@@ -67,6 +67,9 @@ body {
   border: 2px solid #4a3f35;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   background-color: #2b2133;
+  /* Mantém os pixels dos sprites PNG nítidos em qualquer resolução */
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .controls-hint {

@@ -5,6 +5,27 @@
 // 1. Pegamos o elemento <canvas> do HTML e seu contexto de desenho 2D
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+// Mantém pixel art nítida ao escalar os sprites PNG
+ctx.imageSmoothingEnabled = false;
+
+// 1.1 Carregamento dos sprites PNG leves (pixel art em assets/)
+function loadSprite(src) {
+  const img = new Image();
+  img.src = src;
+  return img;
+}
+
+const sprites = {
+  idle: loadSprite("../assets/player_idle.png"),
+  walk1: loadSprite("../assets/player_walk1.png"),
+  walk2: loadSprite("../assets/player_walk2.png"),
+  jump: loadSprite("../assets/player_jump.png"),
+  relic: loadSprite("../assets/relic.png")
+};
+
+function isSpriteReady(img) {
+  return img && img.complete && img.naturalWidth > 0;
+}
 
 // Resolução lógica interna fixa (16:9).
 // Por quê? Assim a física e o tamanho das plataformas são idênticos
@@ -134,6 +155,20 @@ let dialogueQueue = [];
 let dialogueIndex = 0;
 let isDialogueOpen = false;
 let elapsedTime = 0;
+let audioUnlockedOnce = false;
+
+function unlockAndSpeakPending() {
+  if (typeof GameAudio === "undefined") return;
+  GameAudio.unlock();
+  if (!audioUnlockedOnce) {
+    audioUnlockedOnce = true;
+    // Se a fala inicial abriu antes do primeiro toque/tecla, toca agora
+    if (isDialogueOpen && dialogueQueue[dialogueIndex]) {
+      const line = dialogueQueue[dialogueIndex];
+      GameAudio.speak(line.texto, line.autor);
+    }
+  }
+}
 
 function isNearRelic() {
   const px = player.x + player.width / 2;
@@ -149,10 +184,17 @@ function showCurrentLine() {
     closeDialogue();
     return;
   }
-  dialogueAuthor.textContent = line.autor || "Narrador";
-  dialogueText.textContent = line.texto || "";
+  const author = line.autor || "Narrador";
+  const text = line.texto || "";
+  dialogueAuthor.textContent = author;
+  dialogueText.textContent = text;
   btnNextDialogue.textContent =
     dialogueIndex < dialogueQueue.length - 1 ? "Continuar ▶" : "Fechar ✕";
+
+  // Lê a fala em voz alta (pt-BR) quando a voz estiver habilitada
+  if (typeof GameAudio !== "undefined") {
+    GameAudio.speak(text, author);
+  }
 }
 
 function startDialogue(lines) {
@@ -184,6 +226,9 @@ function closeDialogue() {
   dialogueQueue = [];
   dialogueIndex = 0;
   dialogueBox.classList.add("hidden");
+  if (typeof GameAudio !== "undefined") {
+    GameAudio.stopSpeech();
+  }
 }
 
 function triggerAction() {
@@ -231,10 +276,16 @@ async function loadStory() {
   }
 }
 
-btnNextDialogue.addEventListener("click", advanceDialogue);
+btnNextDialogue.addEventListener("click", () => {
+  if (typeof GameAudio !== "undefined") GameAudio.unlock();
+  audioUnlockedOnce = true;
+  advanceDialogue();
+});
 if (btnAction) {
   btnAction.addEventListener("pointerdown", (event) => {
     event.preventDefault();
+    if (typeof GameAudio !== "undefined") GameAudio.unlock();
+    audioUnlockedOnce = true;
     triggerAction();
   });
 }
@@ -254,7 +305,7 @@ function setKeyState(code, isPressed) {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (typeof GameAudio !== "undefined") GameAudio.unlock();
+  unlockAndSpeakPending();
   // Evita que as setas ou Espaço façam a página rolar
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
     event.preventDefault();
@@ -289,7 +340,7 @@ function bindTouchButton(elementId, inputKey) {
 
   const activate = (event) => {
     event.preventDefault();
-    if (typeof GameAudio !== "undefined") GameAudio.unlock();
+    unlockAndSpeakPending();
     input[inputKey] = true;
     button.classList.add("is-active");
   };
@@ -516,106 +567,43 @@ function drawParticles() {
 
 function drawPlayer() {
   const isMoving = player.grounded && Math.abs(player.vx) > 10;
-  const swing = isMoving ? Math.sin(player.walkCycle) * 5 : 0;
-  const armSwing = isMoving ? Math.sin(player.walkCycle) * 4 : 0;
-  const bobY = isMoving ? Math.abs(Math.sin(player.walkCycle)) * -2 : 0;
-  const scarfWave = Math.sin(elapsedTime * 7) * 2.5;
 
-  // Sombra de contato no chão quando próxima
+  // Escolhe qual quadro (frame) do sprite pixel art PNG exibir
+  let sprite = sprites.idle;
+  if (!player.grounded) {
+    sprite = sprites.jump;
+  } else if (isMoving) {
+    sprite = Math.floor(player.walkCycle / 1.8) % 2 === 0 ? sprites.walk1 : sprites.walk2;
+  }
+
+  // Sombra de contato no chão quando apoiada
   if (player.grounded) {
     ctx.fillStyle = "rgba(18, 12, 18, 0.35)";
     ctx.beginPath();
-    ctx.ellipse(player.x + player.width / 2, player.y + player.height, 16, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(player.x + player.width / 2, player.y + player.height, 17, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.save();
-  // Origem nos pés para aplicar direção (facing) e squash & stretch corretamente
-  ctx.translate(player.x + player.width / 2, player.y + player.height);
-  ctx.scale(player.facing * player.squashX, player.squashY);
-  ctx.translate(0, bobY);
+  if (isSpriteReady(sprite)) {
+    // Renderiza o sprite PNG 24x32 em escala 2x (48x64) com pixels nítidos
+    const drawW = 48;
+    const drawH = 64;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(player.x + player.width / 2, player.y + player.height + 5);
+    ctx.scale(player.facing * player.squashX, player.squashY);
+    ctx.drawImage(sprite, -drawW / 2, -drawH, drawW, drawH);
+    ctx.restore();
+    return;
+  }
 
-  // Mochila de exploração (nas costas)
-  ctx.fillStyle = "#5c3b24";
-  ctx.fillRect(-15, -36, 9, 18);
-  ctx.fillStyle = "#3f2717";
-  ctx.fillRect(-15, -32, 9, 3);
-
-  // Ponta do lenço voando para trás
-  ctx.fillStyle = "#c44d3c";
-  ctx.beginPath();
-  ctx.moveTo(-6, -37);
-  ctx.lineTo(-18 - (isMoving ? 4 : 0), -34 + scarfWave);
-  ctx.lineTo(-16, -29 + scarfWave * 0.7);
-  ctx.lineTo(-5, -33);
-  ctx.closePath();
-  ctx.fill();
-
-  // Perna e bota de trás
-  ctx.fillStyle = "#4d433b";
-  ctx.fillRect(-6 - swing, -18, 6, 12);
-  ctx.fillStyle = "#382419";
-  ctx.fillRect(-6 - swing, -6, 8, 6);
-
-  // Braço de trás
-  ctx.fillStyle = "#b87f3c";
-  ctx.fillRect(2 - armSwing, -34, 5, 13);
-
-  // Perna e bota da frente
-  ctx.fillStyle = "#66584d";
-  ctx.fillRect(1 + swing, -18, 6, 12);
-  ctx.fillStyle = "#472e20";
-  ctx.fillRect(1 + swing, -6, 8, 6);
-
-  // Jaqueta / tronco
+  // Fallback simples enquanto os PNGs carregam
   ctx.fillStyle = "#d99b52";
-  ctx.fillRect(-8, -36, 16, 20);
-  // Alça da bolsa cruzada e cinto
-  ctx.strokeStyle = "#4f3220";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-7, -36);
-  ctx.lineTo(7, -20);
-  ctx.stroke();
-  ctx.fillStyle = "#4f3220";
-  ctx.fillRect(-8, -20, 16, 4);
-  ctx.fillStyle = "#f0c15a";
-  ctx.fillRect(1, -20, 4, 4);
-
-  // Lenço no pescoço
-  ctx.fillStyle = "#d65a47";
-  ctx.fillRect(-8, -38, 16, 5);
-
-  // Braço da frente
-  ctx.fillStyle = "#e3ab64";
-  ctx.fillRect(-3 + armSwing, -34, 5, 13);
+  ctx.fillRect(player.x, player.y + 16, player.width, player.height - 16);
   ctx.fillStyle = "#f2cfb1";
-  ctx.fillRect(-3 + armSwing, -21, 5, 4);
-
-  // Rabo de cavalo / cabelo
-  ctx.fillStyle = "#362018";
-  ctx.beginPath();
-  ctx.arc(-9, -46, 5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Cabeça
-  ctx.fillStyle = "#f2cfb1";
-  ctx.fillRect(-7, -51, 16, 13);
-  ctx.fillStyle = "#362018";
-  ctx.fillRect(-8, -51, 5, 9);
-
-  // Olho voltado para a frente
-  ctx.fillStyle = "#1d1410";
-  ctx.fillRect(4, -46, 3, 3);
-
-  // Chapéu de arqueóloga com faixa
+  ctx.fillRect(player.x + 8, player.y + 4, 20, 14);
   ctx.fillStyle = "#543825";
-  ctx.fillRect(-13, -53, 27, 4);
-  ctx.fillRect(-7, -60, 16, 8);
-  ctx.fillStyle = "#c98e46";
-  ctx.fillRect(-7, -55, 16, 2);
-
-  ctx.restore();
+  ctx.fillRect(player.x + 2, player.y, 32, 6);
 }
 
 function drawRelic() {
@@ -632,17 +620,25 @@ function drawRelic() {
   ctx.arc(rx, ry, 30, 0, Math.PI * 2);
   ctx.fill();
 
-  // Disco antigo de bronze/ouro
-  ctx.fillStyle = relic.examined ? "#b89f6d" : "#f0b94f";
-  ctx.beginPath();
-  ctx.arc(rx, ry, relic.radius, 0, Math.PI * 2);
-  ctx.fill();
+  // Disco antigo em pixel art PNG (16x16 em escala 2x = 32x32)
+  if (isSpriteReady(sprites.relic)) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (relic.examined) ctx.globalAlpha = 0.72;
+    ctx.drawImage(sprites.relic, rx - 16, ry - 16, 32, 32);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = relic.examined ? "#b89f6d" : "#f0b94f";
+    ctx.beginPath();
+    ctx.arc(rx, ry, relic.radius, 0, Math.PI * 2);
+    ctx.fill();
 
-  ctx.strokeStyle = "#5c3d1e";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(rx, ry, relic.radius - 4, 0, Math.PI * 1.5);
-  ctx.stroke();
+    ctx.strokeStyle = "#5c3d1e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(rx, ry, relic.radius - 4, 0, Math.PI * 1.5);
+    ctx.stroke();
+  }
 
   // Aviso discreto quando a arqueóloga chega perto
   if (isNearRelic() && !isDialogueOpen) {
@@ -670,7 +666,7 @@ function render() {
   // Rótulo discreto no canto indicando o estado do protótipo
   ctx.fillStyle = "rgba(244, 236, 225, 0.85)";
   ctx.font = "14px system-ui, sans-serif";
-  ctx.fillText("Protótipo 0.3 — Sprites, Sons & Efeitos", 16, 26);
+  ctx.fillText("Protótipo 0.4 — Pixel Art PNG & Voz", 16, 26);
 }
 
 // ==========================================================

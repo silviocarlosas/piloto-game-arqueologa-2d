@@ -32,7 +32,78 @@ const GameAudio = (() => {
 
   function toggleMute() {
     muted = !muted;
+    if (muted) {
+      stopSpeech();
+    }
     return muted;
+  }
+
+  // --- Voz nativa nas falas (Web Speech API / pt-BR) ---
+  // Funciona direto no Windows 11 (Edge/Chrome) e no Android sem arquivos MP3 pesados.
+  let cachedVoices = [];
+
+  function loadVoices() {
+    if (!("speechSynthesis" in window)) return [];
+    const list = window.speechSynthesis.getVoices();
+    if (list && list.length > 0) {
+      cachedVoices = list;
+    }
+    return cachedVoices;
+  }
+
+  if ("speechSynthesis" in window) {
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  function pickPortugueseVoice(author) {
+    const voices = loadVoices();
+    const ptBr = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("pt-br"));
+    const ptAny = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("pt"));
+    const pool = ptBr.length > 0 ? ptBr : ptAny;
+    if (pool.length === 0) return null;
+
+    const isNarrator = (author || "").toLowerCase().includes("narrador");
+    if (isNarrator && pool.length > 1) {
+      // Tenta usar uma segunda voz para diferenciar o narrador da protagonista
+      return pool[1];
+    }
+    // Prefere vozes naturais/femininas comuns no Windows 11 e Android quando disponíveis
+    const preferred = pool.find((v) =>
+      /francisca|maria|luciana|fernanda|google português/i.test(v.name)
+    );
+    return preferred || pool[0];
+  }
+
+  function stopSpeech() {
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+    }
+  }
+
+  function speak(text, author = "") {
+    if (muted || !text || !("speechSynthesis" in window)) return;
+    // Ignora avisos técnicos do sistema
+    const lowerAuthor = (author || "").toLowerCase();
+    if (lowerAuthor === "aviso" || lowerAuthor === "sistema") return;
+
+    try {
+      stopSpeech();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "pt-BR";
+
+      const voice = pickPortugueseVoice(author);
+      if (voice) utterance.voice = voice;
+
+      const isNarrator = lowerAuthor.includes("narrador");
+      utterance.rate = isNarrator ? 0.94 : 1.02;
+      utterance.pitch = isNarrator ? 0.88 : 1.05;
+      utterance.volume = 0.95;
+
+      window.speechSynthesis.speak(utterance);
+    } catch (_) {}
   }
 
   // Função auxiliar para tocar uma nota/varredura simples
@@ -88,12 +159,13 @@ const GameAudio = (() => {
   }
 
   function playStep() {
+    // Som de passo mais presente (pedra/terra seca) sem abafar a voz
     playTone({
       type: "triangle",
-      startFreq: 150 + Math.random() * 35,
-      endFreq: 75,
-      duration: 0.045,
-      volume: 0.03
+      startFreq: 165 + Math.random() * 40,
+      endFreq: 68,
+      duration: 0.06,
+      volume: 0.078
     });
   }
 
@@ -126,6 +198,8 @@ const GameAudio = (() => {
     unlock,
     isMuted,
     toggleMute,
+    speak,
+    stopSpeech,
     playJump,
     playLand,
     playStep,
