@@ -194,6 +194,33 @@ const GameAudio = (() => {
     });
   }
 
+  function playDoorOpen() {
+    // Som grave de pedra deslizando + eco misterioso da passagem se abrindo
+    playTone({
+      type: "sawtooth",
+      startFreq: 72,
+      endFreq: 42,
+      duration: 0.85,
+      volume: 0.055
+    });
+    playTone({
+      type: "triangle",
+      startFreq: 110,
+      endFreq: 58,
+      duration: 0.75,
+      volume: 0.08,
+      delay: 0.08
+    });
+    playTone({
+      type: "sine",
+      startFreq: 392,
+      endFreq: 523.25,
+      duration: 0.45,
+      volume: 0.04,
+      delay: 0.45
+    });
+  }
+
   return {
     unlock,
     isMuted,
@@ -204,6 +231,7 @@ const GameAudio = (() => {
     playLand,
     playStep,
     playRelic,
-    playDialogueBlip
+    playDialogueBlip,
+    playDoorOpen
   };
 })();

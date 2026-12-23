@@ -26,7 +26,19 @@ const sprites = {
   bush: loadSprite("../assets/bush.png"),
   arch: loadSprite("../assets/arch.png"),
   torch1: loadSprite("../assets/torch_1.png"),
-  torch2: loadSprite("../assets/torch_2.png")
+  torch2: loadSprite("../assets/torch_2.png"),
+  doorClosed: loadSprite("../assets/door_closed.png"),
+  doorOpen: loadSprite("../assets/door_open.png")
+};
+
+// Porta de pedra esculpida na montanha (na linha do chão, margem direita)
+const mountainDoor = {
+  x: 832,
+  y: 310, // 470 (chão) - 160 (altura 80px * escala 2)
+  width: 128,
+  height: 160,
+  isOpen: false,
+  pendingOpen: false
 };
 
 // Objetos decorativos da cena (em coordenadas do mundo 960x540)
@@ -40,7 +52,7 @@ const sceneProps = {
     { x: 14, y: 438, scale: 2 },
     { x: 356, y: 438, scale: 2 },
     { x: 560, y: 438, scale: 2 },
-    { x: 874, y: 438, scale: 2 },
+    { x: 774, y: 438, scale: 2 },
     { x: 256, y: 348, scale: 1.5 }
   ],
   torches: [
@@ -206,6 +218,13 @@ function isNearRelic() {
   return Math.hypot(dx, dy) < 70;
 }
 
+function isNearDoor() {
+  const px = player.x + player.width / 2;
+  const py = player.y + player.height;
+  // Perto da base da porta na linha do chão
+  return px >= mountainDoor.x - 16 && px <= WORLD_WIDTH && py >= 380;
+}
+
 function showCurrentLine() {
   const line = dialogueQueue[dialogueIndex];
   if (!line) {
@@ -257,6 +276,18 @@ function closeDialogue() {
   if (typeof GameAudio !== "undefined") {
     GameAudio.stopSpeech();
   }
+
+  // Abre a porta de pedra da montanha logo após terminar as falas do artefato
+  if (mountainDoor.pendingOpen && !mountainDoor.isOpen) {
+    mountainDoor.pendingOpen = false;
+    mountainDoor.isOpen = true;
+    spawnDustBurst(mountainDoor.x + 56, 470, 14, "rgba(182, 152, 126, 0.9)");
+    spawnDustBurst(mountainDoor.x + 76, 466, 10, "rgba(214, 184, 148, 0.85)");
+    spawnRelicBurst(mountainDoor.x + 64, mountainDoor.y + 92, 16);
+    if (typeof GameAudio !== "undefined") {
+      GameAudio.playDoorOpen();
+    }
+  }
 }
 
 function triggerAction() {
@@ -268,6 +299,9 @@ function triggerAction() {
   if (isNearRelic()) {
     if (storyData && storyData.reliquia_01 && storyData.reliquia_01.dialogos) {
       relic.examined = true;
+      if (!mountainDoor.isOpen) {
+        mountainDoor.pendingOpen = true;
+      }
       spawnRelicBurst(relic.x, relic.y, 18);
       if (typeof GameAudio !== "undefined") GameAudio.playRelic();
       startDialogue(storyData.reliquia_01.dialogos);
@@ -276,6 +310,31 @@ function triggerAction() {
         {
           autor: "Sistema",
           texto: "Roteiro secreto não carregado. Abra o jogo via servidor local (ex.: Live Server ou GitHub Pages)."
+        }
+      ]);
+    }
+    return;
+  }
+
+  if (isNearDoor()) {
+    if (mountainDoor.isOpen) {
+      spawnRelicBurst(mountainDoor.x + 64, mountainDoor.y + 96, 20);
+      if (typeof GameAudio !== "undefined") GameAudio.playRelic();
+      startDialogue([
+        {
+          autor: "Narrador",
+          texto: "Uma brisa morna e antiga sopra de dentro da montanha. A passagem está livre..."
+        },
+        {
+          autor: "Narrador",
+          texto: "Fim da Fase 1! A continuação (Fase 2) será desbloqueada no próximo capítulo."
+        }
+      ]);
+    } else {
+      startDialogue([
+        {
+          autor: "Narrador",
+          texto: "Uma porta de pedra selada, esculpida na montanha. O símbolo no centro lembra um disco solar..."
         }
       ]);
     }
@@ -662,6 +721,49 @@ function drawSceneProps() {
     }
   }
 
+  // Porta de pedra esculpida na montanha (direita, na linha do chão)
+  const doorSprite = mountainDoor.isOpen ? sprites.doorOpen : sprites.doorClosed;
+  if (mountainDoor.isOpen) {
+    const cx = mountainDoor.x + mountainDoor.width / 2 - 4;
+    const cy = mountainDoor.y + mountainDoor.height - 28;
+    const pulse = 58 + Math.sin(elapsedTime * 3.5) * 8;
+    const portalGlow = ctx.createRadialGradient(cx, cy, 8, cx, cy, pulse);
+    portalGlow.addColorStop(0, "rgba(255, 212, 118, 0.55)");
+    portalGlow.addColorStop(0.55, "rgba(235, 148, 62, 0.2)");
+    portalGlow.addColorStop(1, "rgba(235, 148, 62, 0)");
+    ctx.fillStyle = portalGlow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (isSpriteReady(doorSprite)) {
+    ctx.drawImage(
+      doorSprite,
+      mountainDoor.x,
+      mountainDoor.y,
+      mountainDoor.width,
+      mountainDoor.height
+    );
+  }
+
+  // Aviso discreto quando a arqueóloga se aproxima da porta
+  if (isNearDoor() && !isDialogueOpen) {
+    const label = mountainDoor.isOpen ? "E / ✦  Entrar (Fase 2)" : "E / ✦  Examinar";
+    const bx = mountainDoor.x + 60;
+    const by = mountainDoor.y + 38;
+    ctx.fillStyle = "rgba(22, 16, 26, 0.88)";
+    ctx.fillRect(bx - 72, by - 26, 144, 24);
+    ctx.strokeStyle = mountainDoor.isOpen ? "#ffe08a" : "#d99b52";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx - 72, by - 26, 144, 24);
+
+    ctx.fillStyle = mountainDoor.isOpen ? "#ffe8a6" : "#f7d59c";
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, bx, by - 10);
+    ctx.textAlign = "left";
+  }
+
   ctx.restore();
 }
 
@@ -772,9 +874,9 @@ function drawPlayer() {
   }
 
   if (isSpriteReady(sprite)) {
-    // Renderiza o sprite PNG 24x32 em escala 2x (48x64) com pixels nítidos
+    // Renderiza o sprite Hi-bit PNG 32x48 em escala 1.5x (48x72) com pixels nítidos
     const drawW = 48;
-    const drawH = 64;
+    const drawH = 72;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(player.x + player.width / 2, player.y + player.height + 5);
@@ -854,7 +956,7 @@ function render() {
   // Rótulo discreto no canto indicando o estado do protótipo
   ctx.fillStyle = "rgba(244, 236, 225, 0.85)";
   ctx.font = "14px system-ui, sans-serif";
-  ctx.fillText("Protótipo 0.5 — Cenário Hi-bit & Parallax", 16, 26);
+  ctx.fillText("Protótipo 0.6 — Hi-bit 32×48 & Porta", 16, 26);
 }
 
 // ==========================================================
