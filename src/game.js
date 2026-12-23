@@ -20,7 +20,35 @@ const sprites = {
   walk1: loadSprite("../assets/player_walk1.png"),
   walk2: loadSprite("../assets/player_walk2.png"),
   jump: loadSprite("../assets/player_jump.png"),
-  relic: loadSprite("../assets/relic.png")
+  relic: loadSprite("../assets/relic.png"),
+  pillar: loadSprite("../assets/pillar.png"),
+  altar: loadSprite("../assets/altar.png"),
+  bush: loadSprite("../assets/bush.png"),
+  arch: loadSprite("../assets/arch.png"),
+  torch1: loadSprite("../assets/torch_1.png"),
+  torch2: loadSprite("../assets/torch_2.png")
+};
+
+// Objetos decorativos da cena (em coordenadas do mundo 960x540)
+const sceneProps = {
+  arches: [{ x: 46, y: 366, scale: 2 }],
+  pillars: [
+    { x: 200, y: 374, scale: 2 },
+    { x: 642, y: 374, scale: 2 }
+  ],
+  bushes: [
+    { x: 14, y: 438, scale: 2 },
+    { x: 356, y: 438, scale: 2 },
+    { x: 560, y: 438, scale: 2 },
+    { x: 874, y: 438, scale: 2 },
+    { x: 256, y: 348, scale: 1.5 }
+  ],
+  torches: [
+    { x: 162, y: 418, scale: 2 },
+    { x: 486, y: 248, scale: 2 },
+    { x: 716, y: 178, scale: 2 }
+  ],
+  altar: { x: 749, y: 194, scale: 2 } // Logo abaixo da relíquia (x=785, y=230)
 };
 
 function isSpriteReady(img) {
@@ -458,47 +486,92 @@ function update(dt) {
 // Desenho da Cena (render)
 // ==========================================================
 function drawBackground() {
-  // Gradiente simulando entardecer sobre ruínas
+  // Deslocamento sutil de parallax baseado na posição da arqueóloga
+  const camOffset = player.x + player.width / 2 - WORLD_WIDTH / 2;
+  const farX = -camOffset * 0.05;
+  const midX = -camOffset * 0.14;
+
+  // Gradiente simulando entardecer sobre ruínas antigas
   const sky = ctx.createLinearGradient(0, 0, 0, WORLD_HEIGHT);
-  sky.addColorStop(0, "#241b33");
-  sky.addColorStop(0.55, "#5c3b47");
-  sky.addColorStop(1, "#c87d55");
+  sky.addColorStop(0, "#1f162e");
+  sky.addColorStop(0.45, "#4e3347");
+  sky.addColorStop(0.78, "#9e5a49");
+  sky.addColorStop(1, "#d48a59");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
-  // Sol baixo suave ao fundo
-  const sunX = 760;
+  // Nuvens finas ao entardecer (camada bem distante)
+  ctx.fillStyle = "rgba(255, 206, 158, 0.14)";
+  ctx.fillRect(110 + farX * 0.6, 84, 150, 12);
+  ctx.fillRect(140 + farX * 0.6, 74, 90, 10);
+  ctx.fillRect(460 + farX * 0.6, 112, 190, 12);
+  ctx.fillRect(500 + farX * 0.6, 102, 105, 10);
+  ctx.fillRect(790 + farX * 0.6, 70, 130, 10);
+
+  // Sol baixo suave ao fundo (camada distante)
+  const sunX = 740 + farX * 0.5;
   const sunY = 175;
-  const sunGlow = ctx.createRadialGradient(sunX, sunY, 16, sunX, sunY, 140);
-  sunGlow.addColorStop(0, "rgba(255, 224, 150, 0.8)");
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 16, sunX, sunY, 155);
+  sunGlow.addColorStop(0, "rgba(255, 228, 158, 0.85)");
   sunGlow.addColorStop(0.4, "rgba(235, 145, 92, 0.35)");
   sunGlow.addColorStop(1, "rgba(235, 145, 92, 0)");
   ctx.fillStyle = sunGlow;
   ctx.beginPath();
-  ctx.arc(sunX, sunY, 140, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 155, 0, Math.PI * 2);
   ctx.fill();
 
-  // Silhueta suave de colinas/ruínas ao fundo
-  ctx.fillStyle = "rgba(28, 20, 32, 0.45)";
+  // Camada 1 (distante): montanhas + templo escalonado
+  ctx.save();
+  ctx.translate(farX, 0);
+  ctx.fillStyle = "rgba(42, 28, 44, 0.55)";
   ctx.beginPath();
-  ctx.moveTo(0, 420);
-  ctx.lineTo(140, 330);
-  ctx.lineTo(290, 380);
-  ctx.lineTo(480, 290);
-  ctx.lineTo(680, 360);
-  ctx.lineTo(840, 310);
-  ctx.lineTo(WORLD_WIDTH, 355);
-  ctx.lineTo(WORLD_WIDTH, WORLD_HEIGHT);
-  ctx.lineTo(0, WORLD_HEIGHT);
+  ctx.moveTo(-60, 440);
+  ctx.lineTo(120, 310);
+  ctx.lineTo(270, 368);
+  ctx.lineTo(440, 278);
+  ctx.lineTo(630, 348);
+  ctx.lineTo(820, 292);
+  ctx.lineTo(1040, 355);
+  ctx.lineTo(1040, WORLD_HEIGHT);
+  ctx.lineTo(-60, WORLD_HEIGHT);
   ctx.closePath();
   ctx.fill();
 
-  // Coluna antiga quebrada ao fundo (dá clima de sítio arqueológico)
-  ctx.fillStyle = "rgba(32, 22, 34, 0.55)";
-  ctx.fillRect(110, 370, 22, 100);
-  ctx.fillRect(104, 364, 34, 8);
-  ctx.fillRect(150, 405, 20, 65);
-  ctx.fillRect(580, 390, 24, 80);
+  // Pirâmide / templo distante recortado contra o pôr do sol
+  ctx.fillStyle = "rgba(38, 24, 38, 0.68)";
+  ctx.fillRect(670, 245, 140, 225);
+  ctx.fillRect(692, 218, 96, 27);
+  ctx.fillRect(712, 194, 56, 24);
+  ctx.fillRect(726, 174, 28, 20);
+  ctx.restore();
+
+  // Camada 2 (média): muralha antiga, arcos ao longe e vegetação
+  ctx.save();
+  ctx.translate(midX, 0);
+  ctx.fillStyle = "rgba(32, 22, 32, 0.65)";
+  ctx.beginPath();
+  ctx.moveTo(-80, 430);
+  ctx.lineTo(90, 382);
+  ctx.lineTo(230, 405);
+  ctx.lineTo(390, 348);
+  ctx.lineTo(540, 392);
+  ctx.lineTo(740, 355);
+  ctx.lineTo(910, 388);
+  ctx.lineTo(1060, 365);
+  ctx.lineTo(1060, WORLD_HEIGHT);
+  ctx.lineTo(-80, WORLD_HEIGHT);
+  ctx.closePath();
+  ctx.fill();
+
+  // Silhueta de aqueduto/ruína média
+  ctx.fillStyle = "rgba(28, 19, 28, 0.72)";
+  ctx.fillRect(280, 360, 18, 110);
+  ctx.fillRect(340, 360, 18, 110);
+  ctx.fillRect(400, 360, 18, 110);
+  ctx.fillRect(274, 352, 150, 12);
+  ctx.fillRect(470, 396, 18, 74);
+  ctx.fillRect(520, 408, 18, 62);
+  ctx.restore();
 
   // Poeira dourada flutuando lentamente no ar
   for (const m of dustMotes) {
@@ -511,44 +584,158 @@ function drawBackground() {
   }
 }
 
+function drawSceneProps() {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+
+  // Arcos antigos de fundo no plano principal
+  if (isSpriteReady(sprites.arch)) {
+    for (const a of sceneProps.arches) {
+      ctx.drawImage(
+        sprites.arch,
+        a.x,
+        a.y,
+        sprites.arch.naturalWidth * a.scale,
+        sprites.arch.naturalHeight * a.scale
+      );
+    }
+  }
+
+  // Colunas quebradas
+  if (isSpriteReady(sprites.pillar)) {
+    for (const p of sceneProps.pillars) {
+      ctx.drawImage(
+        sprites.pillar,
+        p.x,
+        p.y,
+        sprites.pillar.naturalWidth * p.scale,
+        sprites.pillar.naturalHeight * p.scale
+      );
+    }
+  }
+
+  // Arbustos com musgo e flores
+  if (isSpriteReady(sprites.bush)) {
+    for (const b of sceneProps.bushes) {
+      ctx.drawImage(
+        sprites.bush,
+        b.x,
+        b.y,
+        sprites.bush.naturalWidth * b.scale,
+        sprites.bush.naturalHeight * b.scale
+      );
+    }
+  }
+
+  // Altar de pedra sob a relíquia
+  if (isSpriteReady(sprites.altar)) {
+    const al = sceneProps.altar;
+    ctx.drawImage(
+      sprites.altar,
+      al.x,
+      al.y,
+      sprites.altar.naturalWidth * al.scale,
+      sprites.altar.naturalHeight * al.scale
+    );
+  }
+
+  // Tochas animadas com luz quente oscilando
+  const torchFrame = Math.floor(elapsedTime * 6) % 2 === 0 ? sprites.torch1 : sprites.torch2;
+  if (isSpriteReady(torchFrame)) {
+    for (const t of sceneProps.torches) {
+      const tw = torchFrame.naturalWidth * t.scale;
+      const th = torchFrame.naturalHeight * t.scale;
+      const flameX = t.x + tw / 2;
+      const flameY = t.y + 8 * t.scale * 0.6;
+      const flicker = 52 + Math.sin(elapsedTime * 11 + t.x) * 7;
+
+      const glow = ctx.createRadialGradient(flameX, flameY, 4, flameX, flameY, flicker);
+      glow.addColorStop(0, "rgba(255, 200, 96, 0.42)");
+      glow.addColorStop(0.55, "rgba(235, 118, 48, 0.16)");
+      glow.addColorStop(1, "rgba(235, 118, 48, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(flameX, flameY, flicker, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.drawImage(torchFrame, t.x, t.y, tw, th);
+    }
+  }
+
+  ctx.restore();
+}
+
 function drawPlatforms() {
   for (const plat of platforms) {
     if (plat.type === "ground") {
-      ctx.fillStyle = "#3c2f27";
+      // Base escura do solo antigo
+      ctx.fillStyle = "#332620";
       ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+      // Topo de pedra mais claro + borda
       ctx.fillStyle = "#6e5540";
-      ctx.fillRect(plat.x, plat.y, plat.width, 8);
-      // Pequenos blocos e linhas de pedra no chão
-      ctx.strokeStyle = "rgba(25, 18, 14, 0.38)";
+      ctx.fillRect(plat.x, plat.y, plat.width, 9);
+      ctx.fillStyle = "#8f7156";
+      ctx.fillRect(plat.x, plat.y, plat.width, 3);
+      // Tijolos alternados de pedra
+      ctx.strokeStyle = "rgba(20, 14, 12, 0.48)";
       ctx.lineWidth = 2;
-      for (let bx = 0; bx < plat.width; bx += 64) {
+      for (let by = plat.y + 9; by < plat.y + plat.height; by += 20) {
         ctx.beginPath();
-        ctx.moveTo(bx, plat.y + 8);
-        ctx.lineTo(bx, plat.y + plat.height);
+        ctx.moveTo(0, by);
+        ctx.lineTo(plat.width, by);
         ctx.stroke();
       }
-      ctx.fillStyle = "rgba(130, 140, 82, 0.35)";
-      for (let mx = 22; mx < plat.width; mx += 110) {
-        ctx.fillRect(mx, plat.y, 26, 4);
+      for (let row = 0; row < 3; row++) {
+        const yTop = plat.y + 9 + row * 20;
+        const offset = row % 2 === 0 ? 0 : 32;
+        for (let bx = offset; bx < plat.width; bx += 64) {
+          ctx.beginPath();
+          ctx.moveTo(bx, yTop);
+          ctx.lineTo(bx, yTop + 20);
+          ctx.stroke();
+        }
+      }
+      // Manchas de musgo no chão
+      ctx.fillStyle = "#5f7d45";
+      for (let mx = 20; mx < plat.width; mx += 118) {
+        ctx.fillRect(mx, plat.y, 28, 4);
+        ctx.fillStyle = "#7ea15c";
+        ctx.fillRect(mx + 4, plat.y, 14, 2);
+        ctx.fillStyle = "#5f7d45";
       }
     } else {
       // Sombra sutil sob a plataforma suspensa
-      ctx.fillStyle = "rgba(12, 8, 16, 0.28)";
-      ctx.fillRect(plat.x + 4, plat.y + plat.height, plat.width - 8, 6);
+      ctx.fillStyle = "rgba(12, 8, 16, 0.32)";
+      ctx.fillRect(plat.x + 5, plat.y + plat.height, plat.width - 10, 7);
 
-      ctx.fillStyle = "#5c4d41";
+      // Pedra principal e chanfro inferior
+      ctx.fillStyle = "#4d3f35";
       ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
-      ctx.fillStyle = "#917a63";
-      ctx.fillRect(plat.x, plat.y, plat.width, 5);
+      ctx.fillStyle = "#786250";
+      ctx.fillRect(plat.x, plat.y, plat.width, 10);
+      ctx.fillStyle = "#9c836b";
+      ctx.fillRect(plat.x, plat.y, plat.width, 4);
+      // Borda/contorno pixel art
+      ctx.strokeStyle = "#1d1412";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(plat.x, plat.y, plat.width, plat.height);
       // Junções de pedra talhada
-      ctx.strokeStyle = "rgba(32, 24, 20, 0.45)";
+      ctx.strokeStyle = "rgba(26, 18, 16, 0.55)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(plat.x + plat.width * 0.36, plat.y + 5);
-      ctx.lineTo(plat.x + plat.width * 0.36, plat.y + plat.height);
-      ctx.moveTo(plat.x + plat.width * 0.7, plat.y + 5);
-      ctx.lineTo(plat.x + plat.width * 0.7, plat.y + plat.height);
+      ctx.moveTo(plat.x + plat.width * 0.33, plat.y + 4);
+      ctx.lineTo(plat.x + plat.width * 0.33, plat.y + plat.height);
+      ctx.moveTo(plat.x + plat.width * 0.67, plat.y + 4);
+      ctx.lineTo(plat.x + plat.width * 0.67, plat.y + plat.height);
       ctx.stroke();
+      // Musgo e pequenas vinhas penduradas
+      ctx.fillStyle = "#628246";
+      ctx.fillRect(plat.x + 14, plat.y, 26, 4);
+      ctx.fillRect(plat.x + plat.width - 36, plat.y, 22, 4);
+      ctx.fillStyle = "#4d6b36";
+      ctx.fillRect(plat.x + 20, plat.y + plat.height, 4, 10);
+      ctx.fillRect(plat.x + plat.width - 28, plat.y + plat.height, 4, 14);
+      ctx.fillRect(plat.x + plat.width - 22, plat.y + plat.height, 3, 7);
     }
   }
 }
@@ -659,6 +846,7 @@ function drawRelic() {
 function render() {
   drawBackground();
   drawPlatforms();
+  drawSceneProps();
   drawRelic();
   drawParticles();
   drawPlayer();
@@ -666,7 +854,7 @@ function render() {
   // Rótulo discreto no canto indicando o estado do protótipo
   ctx.fillStyle = "rgba(244, 236, 225, 0.85)";
   ctx.font = "14px system-ui, sans-serif";
-  ctx.fillText("Protótipo 0.4 — Pixel Art PNG & Voz", 16, 26);
+  ctx.fillText("Protótipo 0.5 — Cenário Hi-bit & Parallax", 16, 26);
 }
 
 // ==========================================================
